@@ -1,0 +1,760 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SwiftDrop — LAN File Sharing, Redefined</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2300e676'/%3E%3Ctext x='16' y='23' text-anchor='middle' font-size='20'%3E%E2%9A%A1%3C/text%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --green: #00e676;
+      --green-dim: #00c85a;
+      --green-glow: rgba(0, 230, 118, 0.18);
+      --green-glow-strong: rgba(0, 230, 118, 0.35);
+      --bg: #080c0a;
+      --bg2: #0d1410;
+      --bg3: #111a14;
+      --surface: #141f17;
+      --surface2: #1a2b1e;
+      --border: rgba(0, 230, 118, 0.12);
+      --border-bright: rgba(0, 230, 118, 0.3);
+      --text: #e8f5ee;
+      --text-dim: #7a9e88;
+      --text-muted: #3d5444;
+      --mono: 'Space Mono', monospace;
+      --sans: 'Syne', sans-serif;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      overflow-x: hidden;
+      min-height: 100vh;
+    }
+
+    /* ─── NOISE OVERLAY ─── */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+      pointer-events: none;
+      z-index: 0;
+      opacity: 0.6;
+    }
+
+    /* ─── GRID BG ─── */
+    body::after {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(0,230,118,0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0,230,118,0.03) 1px, transparent 1px);
+      background-size: 48px 48px;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* ─── GLOW ORBS ─── */
+    .orb {
+      position: fixed;
+      border-radius: 50%;
+      filter: blur(90px);
+      pointer-events: none;
+      z-index: 0;
+    }
+    .orb-1 { width: 600px; height: 600px; background: radial-gradient(circle, rgba(0,230,118,0.08) 0%, transparent 70%); top: -200px; left: -100px; }
+    .orb-2 { width: 500px; height: 500px; background: radial-gradient(circle, rgba(0,230,118,0.06) 0%, transparent 70%); bottom: 10%; right: -100px; }
+
+    /* ─── WRAPPERS ─── */
+    .container { max-width: 1080px; margin: 0 auto; padding: 0 28px; position: relative; z-index: 1; }
+
+    /* ─── NAV ─── */
+    nav {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      padding: 18px 0;
+      backdrop-filter: blur(20px);
+      border-bottom: 1px solid var(--border);
+      background: rgba(8,12,10,0.75);
+    }
+    .nav-inner {
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 0 28px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .nav-logo {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+    }
+    .logo-icon {
+      font-size: 18px;
+      background: var(--green);
+      border-radius: 10px;
+      padding: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 0 16px var(--green-glow-strong);
+      transition: box-shadow 0.3s;
+    }
+    .logo-icon:hover { box-shadow: 0 0 28px var(--green-glow-strong); }
+    .nav-brand {
+      font-family: var(--sans);
+      font-weight: 800;
+      font-size: 1.2rem;
+      color: var(--text);
+      letter-spacing: -0.02em;
+    }
+    .nav-brand span { color: var(--green); }
+    .nav-links { display: flex; gap: 8px; align-items: center; }
+    .nav-link {
+      color: var(--text-dim);
+      text-decoration: none;
+      font-size: 0.85rem;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: 6px;
+      transition: color 0.2s, background 0.2s;
+    }
+    .nav-link:hover { color: var(--green); background: var(--green-glow); }
+    .nav-cta {
+      background: var(--green);
+      color: #040a06;
+      font-weight: 700;
+      font-size: 0.85rem;
+      padding: 8px 16px;
+      border-radius: 8px;
+      text-decoration: none;
+      transition: box-shadow 0.2s, transform 0.2s;
+    }
+    .nav-cta:hover { box-shadow: 0 0 20px var(--green-glow-strong); transform: translateY(-1px); }
+
+    /* ─── HERO ─── */
+    .hero {
+      min-height: 88vh;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      text-align: center;
+      padding: 80px 28px 60px;
+      position: relative;
+      z-index: 1;
+    }
+    .hero-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      color: var(--green);
+      background: var(--green-glow);
+      border: 1px solid var(--border-bright);
+      padding: 6px 14px;
+      border-radius: 100px;
+      margin-bottom: 32px;
+      letter-spacing: 0.08em;
+      animation: fadeSlideDown 0.6s ease both;
+    }
+    .hero-badge-dot {
+      width: 6px; height: 6px;
+      background: var(--green);
+      border-radius: 50%;
+      animation: pulse 2s infinite;
+    }
+    @keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:0.5;transform:scale(0.8)} }
+
+    .hero-title {
+      font-size: clamp(3rem, 8vw, 6.5rem);
+      font-weight: 800;
+      line-height: 0.95;
+      letter-spacing: -0.04em;
+      margin-bottom: 24px;
+      animation: fadeSlideDown 0.7s ease 0.1s both;
+    }
+    .hero-title .line2 { color: var(--green); display: block; }
+    .hero-subtitle {
+      font-size: clamp(1rem, 2.5vw, 1.2rem);
+      color: var(--text-dim);
+      max-width: 560px;
+      line-height: 1.65;
+      margin-bottom: 44px;
+      font-weight: 400;
+      animation: fadeSlideDown 0.7s ease 0.2s both;
+    }
+    .hero-actions {
+      display: flex;
+      gap: 14px;
+      flex-wrap: wrap;
+      justify-content: center;
+      animation: fadeSlideDown 0.7s ease 0.3s both;
+    }
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      background: var(--green);
+      color: #040a06;
+      font-weight: 700;
+      font-size: 1rem;
+      padding: 14px 28px;
+      border-radius: 12px;
+      text-decoration: none;
+      transition: box-shadow 0.25s, transform 0.25s;
+      border: none;
+      cursor: pointer;
+      font-family: var(--sans);
+    }
+    .btn-primary:hover { box-shadow: 0 0 30px var(--green-glow-strong), 0 8px 24px rgba(0,0,0,0.4); transform: translateY(-2px); }
+    .btn-secondary {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      background: transparent;
+      color: var(--text-dim);
+      font-weight: 600;
+      font-size: 1rem;
+      padding: 14px 28px;
+      border-radius: 12px;
+      text-decoration: none;
+      border: 1px solid var(--border-bright);
+      transition: color 0.2s, border-color 0.2s, background 0.2s;
+      font-family: var(--sans);
+    }
+    .btn-secondary:hover { color: var(--green); border-color: var(--green); background: var(--green-glow); }
+
+    .hero-meta {
+      margin-top: 52px;
+      display: flex;
+      gap: 32px;
+      justify-content: center;
+      flex-wrap: wrap;
+      animation: fadeSlideDown 0.7s ease 0.4s both;
+    }
+    .hero-stat { text-align: center; }
+    .hero-stat-num {
+      font-family: var(--mono);
+      font-size: 1.4rem;
+      font-weight: 700;
+      color: var(--green);
+      display: block;
+    }
+    .hero-stat-label { font-size: 0.78rem; color: var(--text-muted); letter-spacing: 0.06em; text-transform: uppercase; margin-top: 2px; }
+
+    /* ─── PLATFORM STRIP ─── */
+    .platform-strip {
+      border-top: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+      padding: 20px 0;
+      background: var(--bg2);
+      position: relative;
+      z-index: 1;
+    }
+    .platform-inner {
+      display: flex;
+      gap: 0;
+      justify-content: center;
+      align-items: center;
+    }
+    .platform-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 32px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: var(--text-dim);
+    }
+    .platform-item + .platform-item { border-left: 1px solid var(--border); }
+    .platform-item.available { color: var(--green); }
+    .platform-item .plat-icon { font-size: 1.2rem; }
+    .coming-soon-tag {
+      font-family: var(--mono);
+      font-size: 0.6rem;
+      background: rgba(255,255,255,0.05);
+      border: 1px solid var(--border);
+      padding: 2px 7px;
+      border-radius: 4px;
+      color: var(--text-muted);
+      letter-spacing: 0.05em;
+    }
+
+    /* ─── SECTIONS ─── */
+    section { position: relative; z-index: 1; }
+
+    .section-label {
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      color: var(--green);
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      margin-bottom: 14px;
+    }
+    .section-title {
+      font-size: clamp(1.8rem, 4vw, 2.8rem);
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      line-height: 1.1;
+      margin-bottom: 16px;
+    }
+    .section-subtitle {
+      color: var(--text-dim);
+      font-size: 1.05rem;
+      line-height: 1.6;
+      max-width: 540px;
+    }
+
+    /* ─── HOW IT WORKS ─── */
+    .how { padding: 100px 0; }
+    .how-grid {
+      margin-top: 60px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 2px;
+      background: var(--border);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      overflow: hidden;
+    }
+    .how-step {
+      background: var(--bg);
+      padding: 36px 28px;
+      position: relative;
+      transition: background 0.3s;
+    }
+    .how-step:hover { background: var(--surface); }
+    .step-num {
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      letter-spacing: 0.1em;
+      margin-bottom: 16px;
+    }
+    .step-icon { font-size: 2rem; margin-bottom: 14px; display: block; }
+    .step-title { font-size: 1rem; font-weight: 700; margin-bottom: 8px; }
+    .step-desc { font-size: 0.88rem; color: var(--text-dim); line-height: 1.55; }
+
+    /* ─── FEATURES ─── */
+    .features { padding: 100px 0; background: var(--bg2); }
+    .features-grid {
+      margin-top: 60px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 16px;
+    }
+    .feature-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 28px 24px;
+      transition: border-color 0.25s, transform 0.25s, box-shadow 0.25s;
+      cursor: default;
+    }
+    .feature-card:hover {
+      border-color: var(--border-bright);
+      transform: translateY(-3px);
+      box-shadow: 0 12px 32px rgba(0,0,0,0.3), 0 0 0 1px var(--border-bright);
+    }
+    .feature-icon {
+      font-size: 1.5rem;
+      width: 44px; height: 44px;
+      background: var(--green-glow);
+      border: 1px solid var(--border-bright);
+      border-radius: 10px;
+      display: flex; align-items: center; justify-content: center;
+      margin-bottom: 16px;
+    }
+    .feature-title { font-size: 1rem; font-weight: 700; margin-bottom: 8px; }
+    .feature-desc { font-size: 0.86rem; color: var(--text-dim); line-height: 1.6; }
+
+    /* ─── TECH STACK ─── */
+    .tech { padding: 80px 0; }
+    .tech-row {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-top: 36px;
+    }
+    .tech-pill {
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      color: var(--text-dim);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      padding: 8px 16px;
+      border-radius: 8px;
+      letter-spacing: 0.03em;
+      transition: color 0.2s, border-color 0.2s, background 0.2s;
+    }
+    .tech-pill:hover { color: var(--green); border-color: var(--border-bright); background: var(--green-glow); }
+
+    /* ─── DOWNLOAD ─── */
+    .download { padding: 120px 0; }
+    .download-card {
+      background: var(--surface);
+      border: 1px solid var(--border-bright);
+      border-radius: 20px;
+      padding: 64px 48px;
+      text-align: center;
+      position: relative;
+      overflow: hidden;
+      box-shadow: 0 0 80px rgba(0,230,118,0.07);
+    }
+    .download-card::before {
+      content: '';
+      position: absolute;
+      top: -1px; left: 50%; transform: translateX(-50%);
+      width: 200px; height: 2px;
+      background: linear-gradient(90deg, transparent, var(--green), transparent);
+    }
+    .download-card .logo-icon { font-size: 36px; border-radius: 18px; padding: 14px; margin: 0 auto 24px; width: fit-content; }
+    .download-title { font-size: clamp(2rem, 5vw, 3rem); font-weight: 800; letter-spacing: -0.03em; margin-bottom: 12px; }
+    .download-sub { color: var(--text-dim); margin-bottom: 40px; font-size: 1.05rem; }
+    .download-buttons { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; margin-bottom: 32px; }
+    .os-soon {
+      display: flex;
+      gap: 12px;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+    .os-chip {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      background: var(--bg3);
+      border: 1px solid var(--border);
+      padding: 7px 14px;
+      border-radius: 8px;
+      font-weight: 600;
+    }
+    .os-chip.available { color: var(--green); border-color: var(--border-bright); background: var(--green-glow); }
+    .version-tag {
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      margin-top: 24px;
+    }
+
+    /* ─── FOOTER ─── */
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 36px 0;
+      position: relative;
+      z-index: 1;
+    }
+    .footer-inner {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 16px;
+    }
+    .footer-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .footer-copy { font-size: 0.82rem; color: var(--text-muted); }
+    .footer-links { display: flex; gap: 20px; }
+    .footer-link {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      text-decoration: none;
+      transition: color 0.2s;
+    }
+    .footer-link:hover { color: var(--green); }
+
+    /* ─── ANIMATIONS ─── */
+    @keyframes fadeSlideDown {
+      from { opacity: 0; transform: translateY(-16px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .reveal {
+      opacity: 0;
+      transform: translateY(24px);
+      transition: opacity 0.6s ease, transform 0.6s ease;
+    }
+    .reveal.visible { opacity: 1; transform: translateY(0); }
+
+    /* ─── SCROLLBAR ─── */
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: var(--bg); }
+    ::-webkit-scrollbar-thumb { background: var(--text-muted); border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: var(--green-dim); }
+
+    /* ─── RESPONSIVE ─── */
+    @media (max-width: 640px) {
+      .nav-links .nav-link { display: none; }
+      .platform-item { padding: 8px 16px; font-size: 0.82rem; }
+      .download-card { padding: 44px 24px; }
+      .footer-inner { flex-direction: column; text-align: center; }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="orb orb-1"></div>
+  <div class="orb orb-2"></div>
+
+  <!-- NAV -->
+  <nav>
+    <div class="nav-inner">
+      <a href="#" class="nav-logo">
+        <div class="logo-icon">⚡</div>
+        <span class="nav-brand">Swift<span>Drop</span></span>
+      </a>
+      <div class="nav-links">
+        <a href="#how" class="nav-link">How It Works</a>
+        <a href="#features" class="nav-link">Features</a>
+        <a href="#tech" class="nav-link">Tech</a>
+        <a href="https://github.com/lakshyajn/SwiftDrop/releases/tag/v1.0.0" target="_blank" class="nav-cta">Download</a>
+      </div>
+    </div>
+  </nav>
+
+  <!-- HERO -->
+  <div class="hero">
+    <div class="hero-badge">
+      <span class="hero-badge-dot"></span>
+      v1.0.0 — Now Available for Windows 10/11 x64
+    </div>
+    <h1 class="hero-title">
+      Drop Files<br>
+      <span class="line2">Across Your LAN.</span>
+    </h1>
+    <p class="hero-subtitle">
+      SwiftDrop lets you share files instantly over a local network — no cloud, no cables, no fuss.
+      Host a room, invite by QR or code, and transfer at full local speed.
+    </p>
+    <div class="hero-actions">
+      <a href="https://github.com/lakshyajn/SwiftDrop/releases/download/v1.0.0/SwiftDrop.Setup.1.0.0.exe" class="btn-primary">
+        <span>⬇</span> Download for Windows
+      </a>
+      <a href="https://github.com/lakshyajn/SwiftDrop" target="_blank" class="btn-secondary">
+        <span>⌥</span> View on GitHub
+      </a>
+    </div>
+    <div class="hero-meta">
+      <div class="hero-stat">
+        <span class="hero-stat-num">LAN</span>
+        <span class="hero-stat-label">No Internet Needed</span>
+      </div>
+      <div class="hero-stat">
+        <span class="hero-stat-num">∞</span>
+        <span class="hero-stat-label">File Size</span>
+      </div>
+      <div class="hero-stat">
+        <span class="hero-stat-num">QR</span>
+        <span class="hero-stat-label">Instant Join</span>
+      </div>
+      <div class="hero-stat">
+        <span class="hero-stat-num">0</span>
+        <span class="hero-stat-label">Cloud Storage</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- PLATFORM STRIP -->
+  <div class="platform-strip">
+    <div class="platform-inner">
+      <div class="platform-item available">
+        <span class="plat-icon">🪟</span> Windows
+      </div>
+      <div class="platform-item">
+        <span class="plat-icon">🍎</span> macOS
+        <span class="coming-soon-tag">SOON</span>
+      </div>
+      <div class="platform-item">
+        <span class="plat-icon">🐧</span> Linux
+        <span class="coming-soon-tag">SOON</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- HOW IT WORKS -->
+  <section class="how" id="how">
+    <div class="container">
+      <div class="reveal">
+        <div class="section-label">// HOW IT WORKS</div>
+        <h2 class="section-title">File sharing in<br>four clean steps.</h2>
+        <p class="section-subtitle">No setup headaches. No accounts. Everyone on the same network can be transferring in under a minute.</p>
+      </div>
+      <div class="how-grid reveal">
+        <div class="how-step">
+          <div class="step-num">01 —</div>
+          <span class="step-icon">🏠</span>
+          <div class="step-title">Host Opens a Room</div>
+          <div class="step-desc">A Laptop/PC launches SwiftDrop and creates a session. A room code and QR are generated instantly.</div>
+        </div>
+        <div class="how-step">
+          <div class="step-num">02 —</div>
+          <span class="step-icon">📲</span>
+          <div class="step-title">Guests Join</div>
+          <div class="step-desc">Participants scan the QR or type the code to join the room. No installation or sign-up required.</div>
+        </div>
+        <div class="how-step">
+          <div class="step-num">03 —</div>
+          <span class="step-icon">✅</span>
+          <div class="step-title">Host Approves</div>
+          <div class="step-desc">The host controls who's in. Approve joiners, set permissions, and lock the room.</div>
+        </div>
+        <div class="how-step">
+          <div class="step-num">04 —</div>
+          <span class="step-icon">⚡</span>
+          <div class="step-title">Files Fly</div>
+          <div class="step-desc">Transfer files directly over LAN at full local network speed. Progress tracked in real time.</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- FEATURES -->
+  <section class="features" id="features">
+    <div class="container">
+      <div class="reveal">
+        <div class="section-label">// FEATURES</div>
+        <h2 class="section-title">Built for real groups,<br>not one-off sends.</h2>
+        <p class="section-subtitle">SwiftDrop is engineered for classrooms, offices, and labs — not just two-device transfers.</p>
+      </div>
+      <div class="features-grid">
+        <div class="feature-card reveal">
+          <div class="feature-icon">🔐</div>
+          <div class="feature-title">Host-Controlled Access</div>
+          <div class="feature-desc">Approve joiners, restrict guest-to-guest sharing, and revoke access any time. You run the room.</div>
+        </div>
+        <div class="feature-card reveal">
+          <div class="feature-icon">📡</div>
+          <div class="feature-title">Broadcast & Direct Send</div>
+          <div class="feature-desc">Send a file to the whole room at once, or pick specific recipients. Built for both classroom drops and private exchanges.</div>
+        </div>
+        <div class="feature-card reveal">
+          <div class="feature-icon">📊</div>
+          <div class="feature-title">Live Transfer Progress</div>
+          <div class="feature-desc">See per-file progress bars, queue status, and completion confirmations — no guessing if it went through.</div>
+        </div>
+        <div class="feature-card reveal">
+          <div class="feature-icon">🔁</div>
+          <div class="feature-title">Rejoin & Recovery</div>
+          <div class="feature-desc">Dropped connection? Rejoin the room and resume. Approver recovery keeps sessions alive even if the original host disconnects.</div>
+        </div>
+        <div class="feature-card reveal">
+          <div class="feature-icon">📦</div>
+          <div class="feature-title">Transfer Queue</div>
+          <div class="feature-desc">Files queue automatically when the recipient is busy. Nothing gets dropped, nothing needs resending.</div>
+        </div>
+        <div class="feature-card reveal">
+          <div class="feature-icon">🌐</div>
+          <div class="feature-title">Pure Local — Zero Cloud</div>
+          <div class="feature-desc">Works entirely offline on trusted networks. No data leaves your building. No third-party servers involved.</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TECH -->
+  <section class="tech" id="tech">
+    <div class="container">
+      <div class="reveal">
+        <div class="section-label">// TECH STACK</div>
+        <h2 class="section-title">Solid stack,<br>real performance.</h2>
+        <p class="section-subtitle">Built on proven, modern tooling — fast to start, lightweight to run.</p>
+        <div class="tech-row">
+          <span class="tech-pill">Electron</span>
+          <span class="tech-pill">React</span>
+          <span class="tech-pill">Vite</span>
+          <span class="tech-pill">Node.js</span>
+          <span class="tech-pill">Express</span>
+          <span class="tech-pill">Socket.IO</span>
+          <span class="tech-pill">node-turn (TURN)</span>
+          <span class="tech-pill">Cross-Platform</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- DOWNLOAD -->
+  <section class="download" id="download">
+    <div class="container">
+      <div class="download-card reveal">
+        <div class="logo-icon" style="font-size:36px; border-radius:18px; padding:14px; margin:0 auto 24px; width:fit-content; box-shadow: 0 0 30px var(--green-glow-strong);">⚡</div>
+        <h2 class="download-title">Get SwiftDrop</h2>
+        <p class="download-sub">Free, open-source, and ready to run on Windows. macOS &amp; Linux builds are in the works.</p>
+        <div class="download-buttons">
+          <a href="https://github.com/lakshyajn/SwiftDrop/releases/download/v1.0.0/SwiftDrop.Setup.1.0.0.exe" class="btn-primary" style="font-size: 1.05rem; padding: 16px 36px;">
+            🪟 &nbsp;Download for Windows
+          </a>
+        </div>
+        <p style="font-size:0.82rem; color:var(--text-muted); margin-bottom: 20px; font-family: var(--mono);">
+          Pick <strong style="color:var(--text-dim)">SwiftDrop.Setup.1.0.0.exe</strong> for the installer &nbsp;·&nbsp; <a href="https://github.com/lakshyajn/SwiftDrop/releases/download/v1.0.0/SwiftDrop.1.0.0.exe" style="color:var(--text-dim); text-decoration:underline;">SwiftDrop.1.0.0.exe</a> for portable (no install)
+        </p>
+        <div class="os-soon">
+          <div class="os-chip available">🪟 Windows — Available</div>
+          <div class="os-chip">🍎 macOS — Coming Soon</div>
+          <div class="os-chip">🐧 Linux — Coming Soon</div>
+        </div>
+        <div class="version-tag">v1.0.0 &nbsp;·&nbsp; SwiftDrop-Setup-1.0.0.exe &nbsp;·&nbsp; Open Source</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- FOOTER -->
+  <footer>
+    <div class="container">
+      <div class="footer-inner">
+        <div class="footer-left">
+          <div class="logo-icon" style="font-size:14px; padding:5px; border-radius:7px;">⚡</div>
+          <span class="footer-copy">SwiftDrop © 2025 &nbsp;·
+        </div>
+        <div class="footer-links">
+          <a href="https://github.com/lakshyajn/SwiftDrop" target="_blank" class="footer-link">GitHub</a>
+          <a href="https://github.com/lakshyajn/SwiftDrop/releases" target="_blank" class="footer-link">Releases</a>
+          <a href="https://github.com/lakshyajn/SwiftDrop/blob/main/README.md" target="_blank" class="footer-link">Docs</a>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    // Scroll reveal
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach(e => {
+        if (e.isIntersecting) {
+          e.target.classList.add('visible');
+        }
+      });
+    }, { threshold: 0.12 });
+
+    document.querySelectorAll('.reveal').forEach((el, i) => {
+      el.style.transitionDelay = `${(i % 4) * 0.07}s`;
+      observer.observe(el);
+    });
+
+    // Smooth anchor scroll
+    document.querySelectorAll('a[href^="#"]').forEach(a => {
+      a.addEventListener('click', e => {
+        const target = document.querySelector(a.getAttribute('href'));
+        if (target) { e.preventDefault(); target.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+      });
+    });
+  </script>
+</body>
+</html>
